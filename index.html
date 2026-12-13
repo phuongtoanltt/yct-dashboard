@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard PXN YCT Diagnostic</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--teal:#00a693;--teal-2:#e6f6f3;--navy:#003b71;--red:#b5121b;--amber:#c27c00;--bg:#f6fafa;--card:#fff;--bd:#e3eeec;--mute:#6b7f8c;--txt:#13283b}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:14px}
+header{background:#fff;border-bottom:1px solid var(--bd);padding:14px 28px;display:flex;align-items:center;gap:18px;position:sticky;top:0;z-index:5}
+header img{height:40px}
+header h1{font-size:16px;font-weight:600;margin:0;color:var(--navy)}
+header .sub{color:var(--mute);font-size:12px}
+.sp{flex:1}
+.btn{border:1px solid var(--bd);background:#fff;color:var(--navy);padding:8px 14px;border-radius:10px;cursor:pointer;font-size:13px}
+.btn.pri{background:var(--teal);color:#fff;border-color:var(--teal)}
+select.btn{padding:7px 10px}
+main{padding:24px 28px;max-width:1360px;margin:0 auto}
+.banner{background:var(--teal-2);color:var(--navy);border-radius:12px;padding:10px 14px;margin-bottom:18px;font-size:13px}
+.banner.demo{background:#fff6e0;color:#7a5200}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px 18px}
+.kpi .l{color:var(--mute);font-size:12px}
+.kpi .v{font-size:26px;font-weight:650;margin-top:6px;color:var(--navy)}
+.kpi .d{font-size:12px;margin-top:4px;color:var(--mute)}
+.kpi.accent{border-top:3px solid var(--teal)}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:14px}
+.grid.eq{grid-template-columns:1fr 1fr}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;min-width:0}
+.card h2{font-size:14px;margin:0 0 12px;color:var(--navy);font-weight:600}
+.chart{position:relative;height:260px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mute);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--bd)}
+td{padding:7px 8px;border-bottom:1px solid #f0f5f4}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px}
+.t-red{background:#fde8e8;color:var(--red)}.t-amb{background:#fff3d6;color:var(--amber)}.t-ok{background:var(--teal-2);color:#00796b}
+.empty{color:var(--mute);padding:24px 0;text-align:center}
+.bar{height:6px;background:#eef4f3;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--teal)}
+@media(max-width:900px){.grid,.grid.eq{grid-template-columns:1fr}header{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.png" alt="YCT Diagnostic">
+  <div><h1>Dashboard Phòng Xét Nghiệm</h1><div class="sub" id="src">Chưa nạp dữ liệu</div></div>
+  <div class="sp"></div>
+  <select class="btn" id="period">
+    <option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="month">Tháng này</option><option value="all">Toàn bộ</option>
+  </select>
+  <label class="btn pri">Nạp file Master (.xlsx)<input type="file" id="file" accept=".xlsx" hidden></label>
+  <button class="btn" id="demo">Xem dữ liệu mẫu</button>
+</header>
+<main>
+  <div class="banner" id="banner">Chọn file <b>YCT_Quan-ly-mau-xet-nghiem_Master.xlsx</b>. Dashboard đọc sheet Nhat_Ky_Mau, Kho_Hoa_Chat, Danh mục, DanhMuc_HeThong ngay trong trình duyệt, không gửi dữ liệu đi đâu.</div>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="grid">
+    <div class="card"><h2>Mẫu tiếp nhận theo ngày</h2><div class="chart"><canvas id="cDay"></canvas></div></div>
+    <div class="card"><h2>Làm tại lab và gửi ngoài</h2><div class="chart"><canvas id="cType"></canvas></div></div>
+  </div>
+  <div class="grid eq">
+    <div class="card"><h2>Khách hàng gửi mẫu nhiều nhất</h2><div id="tCust"></div></div>
+    <div class="card"><h2>Xét nghiệm chỉ định nhiều nhất</h2><div id="tTest"></div></div>
+  </div>
+  <div class="grid eq">
+    <div class="card"><h2>Mẫu cần chú ý trả kết quả</h2><div id="tWarn"></div></div>
+    <div class="card"><h2>Hóa chất cần đặt / cận hạn</h2><div id="tStock"></div></div>
+  </div>
+</main>
+<script>
+const C={teal:'#00a693',navy:'#003b71',red:'#b5121b',soft:'#9fdcd3'};
+let DATA=null, charts={};
+const fmt=n=>(n||0).toLocaleString('vi-VN');
+const money=n=>n>=1e6?(n/1e6).toLocaleString('vi-VN',{maximumFractionDigits:1})+' tr':fmt(n)+' đ';
+const day=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const key=d=>d.toISOString().slice(0,10);
+function toDate(v){if(v instanceof Date)return v;if(typeof v==='number')return new Date(Math.round((v-25569)*864e5));if(typeof v==='string'){const m=v.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return new Date(+m[3],m[2]-1,+m[1]);const d=new Date(v);if(!isNaN(d))return d}return null}
+const rows=(wb,name,start)=>{const ws=wb.Sheets[name];if(!ws)return[];return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null}).slice(start)};
+
+function parse(wb,fname){
+  // bảng giá niêm yết: DanhMuc_HeThong cột AD (tên) -> AL (giá)
+  const price={};rows(wb,'DanhMuc_HeThong',5).forEach(r=>{if(r[29]&&typeof r[37]==='number')price[String(r[29]).trim()]=r[37]});
+  const samples=rows(wb,'Nhat_Ky_Mau',3).filter(r=>r[1]&&r[9]).map(r=>{
+    const test=String(r[9]).trim();let money=typeof r[19]==='number'?r[19]:(typeof r[18]==='number'?r[18]:(price[test]||0));
+    return{date:toDate(r[1]),cust:r[3]||'(Chưa ghi)',test,type:r[10]||'',lab:r[11]||'',status:r[16]||'',due:toDate(r[14]),money,code:r[0],patient:r[4]}}).filter(s=>s.date);
+  // kho: tồn = Nhập - Xuất theo mã
+  const stock={};rows(wb,'Kho_Hoa_Chat',4).forEach(r=>{if(!r[2])return;const k=String(r[2]);stock[k]=stock[k]||{name:k,qty:0,hsd:null};const q=+r[7]||0;
+    if(r[1]==='Nhập'){stock[k].qty+=q;const h=toDate(r[6]);if(h&&(!stock[k].hsd||h<stock[k].hsd))stock[k].hsd=h}else if(r[1]==='Xuất')stock[k].qty-=q});
+  const mins={};rows(wb,'Danh mục',1).forEach(r=>{if(r[0])mins[r[0]]={min:+r[11]||+r[8]||0,warn:r[16],hsdWarn:r[17]}});
+  Object.values(stock).forEach(s=>{const m=s.name.match(/\[([^\]]+)\]/);const d=m&&mins[m[1]];s.min=d?d.min:0;s.warn=d&&d.warn});
+  return{samples,stock:Object.values(stock),src:fname};
+}
+
+function inPeriod(d){const p=document.getElementById('period').value,t=day(new Date());if(p==='all')return true;
+  if(p==='month')return d.getMonth()===t.getMonth()&&d.getFullYear()===t.getFullYear();return day(d)>t-(+p)*864e5}
+function prevPeriod(d){const p=document.getElementById('period').value,t=day(new Date());if(p==='all'||p==='month')return false;const n=+p;return day(d)<=t-n*864e5&&day(d)>t-2*n*864e5}
+
+function render(){
+  if(!DATA)return;const S=DATA.samples.filter(s=>inPeriod(s.date)),P=DATA.samples.filter(s=>prevPeriod(s.date));
+  const done=S.filter(s=>/Đã trả/i.test(s.status)).length,out=S.filter(s=>/ngoài/i.test(s.type)).length;
+  const rev=S.reduce((a,s)=>a+s.money,0),prevRev=P.reduce((a,s)=>a+s.money,0);
+  const custs=new Set(S.map(s=>s.cust)).size;
+  const delta=(a,b)=>b?((a-b)/b*100>=0?'▲ ':'▼ ')+Math.abs((a-b)/b*100).toFixed(0)+'% so kỳ trước':'';
+  const k=[['Mẫu tiếp nhận',fmt(S.length),delta(S.length,P.length),1],['Đã trả kết quả',fmt(done),S.length?(done/S.length*100).toFixed(0)+'% hoàn tất':''],
+    ['Đang chờ / xử lý',fmt(S.length-done),''],['Gửi lab ngoài',fmt(out),S.length?(out/S.length*100).toFixed(0)+'% tổng mẫu':''],
+    ['Khách hàng gửi mẫu',fmt(custs),''],['Doanh thu ước tính',money(rev),delta(rev,prevRev),1]];
+  document.getElementById('kpis').innerHTML=k.map(x=>`<div class="kpi ${x[3]?'accent':''}"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="d">${x[2]}</div></div>`).join('');
+
+  // theo ngày
+  const byDay={};S.forEach(s=>{const k=key(day(s.date));byDay[k]=(byDay[k]||0)+1});const days=Object.keys(byDay).sort();
+  draw('cDay','bar',{labels:days.map(d=>d.slice(8)+'/'+d.slice(5,7)),datasets:[{data:days.map(d=>byDay[d]),backgroundColor:C.teal,borderRadius:6,maxBarThickness:22}]},{plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{grid:{color:'#eef4f3'},beginAtZero:true,ticks:{precision:0}}}});
+  draw('cType','doughnut',{labels:['Làm tại lab','Gửi lab ngoài'],datasets:[{data:[S.length-out,out],backgroundColor:[C.teal,C.navy],borderWidth:0}]},{cutout:'68%',plugins:{legend:{position:'bottom'}}});
+
+  const top=(f,n=7)=>{const m={};S.forEach(s=>{m[f(s)]=m[f(s)]||{n:0,v:0};m[f(s)].n++;m[f(s)].v+=s.money});return Object.entries(m).sort((a,b)=>b[1].n-a[1].n).slice(0,n)};
+  const tbl=(list,lab)=>{if(!list.length)return'<div class="empty">Chưa có dữ liệu trong kỳ</div>';const mx=list[0][1].n;
+    return`<table><tr><th>${lab}</th><th></th><th class="n">Mẫu</th><th class="n">Doanh thu</th></tr>`+list.map(([k,v])=>`<tr><td>${k}</td><td style="width:28%"><div class="bar"><i style="width:${v.n/mx*100}%"></i></div></td><td class="n">${fmt(v.n)}</td><td class="n">${money(v.v)}</td></tr>`).join('')+'</table>'};
+  document.getElementById('tCust').innerHTML=tbl(top(s=>s.cust),'Khách hàng');
+  document.getElementById('tTest').innerHTML=tbl(top(s=>s.test),'Xét nghiệm');
+
+  // cảnh báo trả KQ (theo đúng luật file Master: GPB/FNA nhắc ngày 4-6, quá hạn sau ngày 7)
+  const today=day(new Date());
+  const warn=DATA.samples.filter(s=>!/Đã trả/i.test(s.status)).map(s=>{const age=Math.round((today-day(s.date))/864e5);const gpb=/GPB|FNA|phẩu bệnh|phẫu bệnh/i.test(s.test);
+    let lv=null;if(gpb&&age>7)lv=['Quá hạn GPB/FNA','t-red'];else if(gpb&&age>=4)lv=['Nhắc hẹn GPB/FNA','t-amb'];else if(s.due&&day(s.due)<today)lv=['Quá hẹn trả','t-red'];else if(age>=2)lv=['Chưa trả '+age+' ngày','t-amb'];
+    return lv&&{...s,age,lv}}).filter(Boolean).sort((a,b)=>b.age-a.age).slice(0,8);
+  document.getElementById('tWarn').innerHTML=warn.length?'<table><tr><th>Mã</th><th>Khách</th><th>Xét nghiệm</th><th>Tình trạng</th></tr>'+warn.map(w=>`<tr><td>${w.code||''}</td><td>${w.cust}</td><td>${w.test}</td><td><span class="tag ${w.lv[1]}">${w.lv[0]}</span></td></tr>`).join('')+'</table>':'<div class="empty">Không có mẫu trễ hẹn</div>';
+
+  const st=DATA.stock.map(s=>{const dl=s.hsd?Math.round((day(s.hsd)-today)/864e5):null;let lv=null;
+    if(s.qty<=0)lv=['Hết hàng','t-red'];else if(s.min&&s.qty<s.min)lv=['Dưới tối thiểu','t-red'];else if(dl!==null&&dl<=30)lv=['Còn '+dl+' ngày HSD','t-red'];else if(s.min&&s.qty<s.min*1.25)lv=['Sắp chạm tối thiểu','t-amb'];else if(dl!==null&&dl<=90)lv=['Cận hạn '+dl+' ngày','t-amb'];
+    return lv&&{...s,lv}}).filter(Boolean).sort((a,b)=>(a.lv[1]>b.lv[1]?-1:1)).slice(0,10);
+  document.getElementById('tStock').innerHTML=st.length?'<table><tr><th>Mặt hàng</th><th class="n">Tồn</th><th>Cảnh báo</th></tr>'+st.map(s=>`<tr><td>${s.name.replace(/\s*\[.*\]/,'')}</td><td class="n">${fmt(s.qty)}</td><td><span class="tag ${s.lv[1]}">${s.lv[0]}</span></td></tr>`).join('')+'</table>':'<div class="empty">Kho ổn, không có cảnh báo</div>';
+}
+function draw(id,type,data,opt){charts[id]&&charts[id].destroy();charts[id]=new Chart(document.getElementById(id),{type,data,options:{maintainAspectRatio:false,...opt}})}
+
+document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{
+  const wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});DATA=parse(wb,f.name);
+  const b=document.getElementById('banner');b.className='banner';
+  b.innerHTML=DATA.samples.length?`Đã nạp <b>${f.name}</b>: ${fmt(DATA.samples.length)} mẫu, ${fmt(DATA.stock.length)} mặt hàng kho.`:`Đã nạp <b>${f.name}</b> nhưng sheet Nhat_Ky_Mau chưa có dòng mẫu nào (cần cột Ngày nhận mẫu và Chỉ định). Phần kho vẫn hiển thị.`;
+  document.getElementById('src').textContent='Nguồn: '+f.name+' · cập nhật '+new Date().toLocaleString('vi-VN');render()};r.readAsArrayBuffer(f)};
+document.getElementById('period').onchange=render;
+document.getElementById('demo').onclick=()=>{const cs=['PXN Đồng Tâm Cần Thơ','PK Larosa','Phòng khám Vạn Phúc','Khách lẻ','PK Tâm An'],ts=['Tổng phân tích tế bào máu 22 thông số','Glucose','HbA1c','Pap nhúng dịch (Liquid)','GPB sinh thiết','Cholesterol','Viêm gan B (HBsAg)'],pr=[60000,25000,120000,350000,450000,30000,70000],t=new Date();const S=[];
+  for(let d=0;d<60;d++)for(let i=0;i<6+Math.floor(Math.random()*12);i++){const j=Math.floor(Math.random()*ts.length);S.push({date:new Date(t-d*864e5),cust:cs[Math.floor(Math.random()*5)],test:ts[j],money:pr[j],type:j>=3&&j<=4?'Gửi lab ngoài':'Làm tại Lab',status:d>(j==4?8:1)||Math.random()<.4?'Đã trả kết quả':'Chưa trả kết quả',code:'DEMO-'+d+i})}
+  DATA={samples:S,stock:[{name:'PT - Đông máu',qty:1,min:3},{name:'HbA1c',qty:2,min:2,hsd:new Date(+t+20*864e5)},{name:'Glucose',qty:6,min:5},{name:'Ống EDTA',qty:0,min:200}],src:'demo'};
+  const b=document.getElementById('banner');b.className='banner demo';b.innerHTML='Đang xem <b>DỮ LIỆU MẪU ngẫu nhiên</b> để xem bố cục, không phải số thật của YCT. Nạp file Master để xem số thật.';document.getElementById('src').textContent='Dữ liệu mẫu';render()};
+</script>
+</body>
+</html>
